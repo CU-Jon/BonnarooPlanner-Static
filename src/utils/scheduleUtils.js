@@ -1,37 +1,29 @@
 import { jsonBase } from '../config';
 
+async function fetchScheduleFile(filename) {
+  try {
+    const response = await fetch(`${jsonBase}/${filename}`);
+    if (!response.ok) return {};
+    const schedule = await response.json();
+    if (!schedule || typeof schedule !== 'object' || Array.isArray(schedule)) return {};
+    return { schedule, lastModified: response.headers.get('Last-Modified') };
+  } catch {
+    return {};
+  }
+}
+
 export async function fetchSchedule(year) {
-  const [centerooResp, outerooResp] = await Promise.all([
-    fetch(`${jsonBase}/centeroo_${year}.json`),
-    fetch(`${jsonBase}/outeroo_${year}.json`)
+  const [centerooFile, outerooFile] = await Promise.all([
+    fetchScheduleFile(`centeroo_${year}.json`),
+    fetchScheduleFile(`outeroo_${year}.json`)
   ]);
-
-  let centeroo = {};
-  let outeroo = {};
-
-  if (centerooResp.ok) {
-    try {
-      centeroo = await centerooResp.json();
-    } catch {
-      centeroo = {};
-    }
-  }
-
-  if (outerooResp.ok) {
-    try {
-      outeroo = await outerooResp.json();
-    } catch {
-      outeroo = {};
-    }
-  }
-
-  const exists =
-    (centerooResp.ok && Object.keys(centeroo).length > 0) ||
-    (outerooResp.ok && Object.keys(outeroo).length > 0);
+  const { schedule: centeroo = {} } = centerooFile;
+  const { schedule: outeroo = {} } = outerooFile;
+  const exists = Object.keys(centeroo).length > 0 || Object.keys(outeroo).length > 0;
 
   // Get latest Last-Modified
-  const lmCent = centerooResp.headers.get('Last-Modified');
-  const lmOut = outerooResp.headers.get('Last-Modified');
+  const lmCent = centerooFile.lastModified;
+  const lmOut = outerooFile.lastModified;
   let lastModified = null;
   if (lmCent || lmOut) {
     const dCent = lmCent ? new Date(lmCent) : null;

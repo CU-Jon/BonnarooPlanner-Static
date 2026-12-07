@@ -6,85 +6,64 @@ import Footer from './components/Footer';
 import {
   HTML_TITLE_FALLBACK,
   HTML_TITLE_TEMPLATE,
-  availableYears
+  availableYears,
+  newestConfiguredYear
 } from './config';
-import { fetchSchedule } from './utils/scheduleUtils';
+import { fetchFestivalYear } from './utils/festivalYearUtils';
 import { savePlan, loadPlan } from './utils/plannerExporter';
 import { decodeSelections } from './utils/shareUtils';
 
 export default function App() {
   const [view, setView] = useState('builder');
   const [selections, setSelections] = useState([]);
-  const [year, setYear] = useState(null);
-  const [initialSchedule, setInitialSchedule] = useState(null);
-  const [lastModified, setLastModified] = useState(null);
+  const [festival, setFestival] = useState(null);
   const [loading, setLoading] = useState(true);
   const [pendingLoad, setPendingLoad] = useState(null);
   const fileInputRef = useRef(null);
-
-  async function pickDefaultYearAndSchedule() {
-    setLoading(true);
-    for (let i = availableYears.length - 1; i >= 0; i--) {
-      const y = availableYears[i];
-      const { exists, centeroo, outeroo, lastModified: lm } = await fetchSchedule(y);
-      if (exists) {
-        setYear(y);
-        setInitialSchedule({ Centeroo: centeroo, Outeroo: outeroo });
-        setLastModified(lm || null);
-        setSelections([]);
-        setView('builder');
-        setLoading(false);
-        return { year: y, schedule: { Centeroo: centeroo, Outeroo: outeroo } };
-      }
-    }
-    const fallback = availableYears[availableYears.length - 1];
-    setYear(fallback);
-    setInitialSchedule({ Centeroo: null, Outeroo: null });
-    setLastModified(null);
-    setSelections([]);
-    setView('builder');
-    setLoading(false);
-    return { year: fallback, schedule: { Centeroo: null, Outeroo: null } };
-  }
+  const year = festival?.year ?? null;
 
   useEffect(() => {
+    let active = true;
     async function init() {
-      const { year: loadedYear, schedule: loadedSchedule } = await pickDefaultYearAndSchedule();
-      const hash = window.location.hash.replace(/^#/, '');
-      const hashParams = new URLSearchParams(hash);
-      const shareParam = hashParams.get('share');
-      if (shareParam) {
-        const decoded = decodeSelections(shareParam, loadedSchedule);
-        if (decoded) {
-          if (decoded.year === loadedYear) {
-            setSelections(decoded.selections);
-            setView('builder');
-          } else {
-            setPendingLoad({ ...decoded, shareParam });
-          }
-        }
+      const search = new URLSearchParams(window.location.search);
+      const hash = new URLSearchParams(window.location.hash.slice(1));
+      const requestedYear = Number(search.get('year'));
+      const shareParam = hash.get('share');
+      const sharedPlan = shareParam ? decodeSelections(shareParam) : null;
+      const sharedYear = Number(sharedPlan?.year);
+      let initialYear = availableYears.includes(requestedYear) ? requestedYear : newestConfiguredYear;
+      if (Number.isInteger(sharedYear) && sharedYear >= 1000 && sharedYear <= 9999) {
+        initialYear = sharedYear;
       }
+
+      const loadedFestival = initialYear === null ? null : await fetchFestivalYear(initialYear);
+      if (!active) return;
+      setFestival(loadedFestival);
+      if (loadedFestival?.hasSchedule && loadedFestival.year === sharedYear) {
+        const decoded = decodeSelections(shareParam, loadedFestival.schedule);
+        setSelections(decoded?.selections ?? []);
+      }
+      setLoading(false);
     }
     init();
-    // eslint-disable-next-line
+    return () => { active = false; };
   }, []);
 
-  function handleBuild(allSelections, selectedYear) {
+  function handleBuild(allSelections) {
     setSelections(allSelections);
     setView('planner');
   }
 
   function handleRestart() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    pickDefaultYearAndSchedule();
+    handleYearChange(newestConfiguredYear);
   }
 
-  async function handleYearChange(newYear) {
+  async function handleYearChange(newYear, newSelections = []) {
     setLoading(true);
-    const { centeroo, outeroo, lastModified: lm } = await fetchSchedule(newYear);
-    setYear(newYear);
-    setInitialSchedule({ Centeroo: centeroo, Outeroo: outeroo });
-    setLastModified(lm || null);
+    setFestival(newYear === null ? null : await fetchFestivalYear(newYear));
+    setSelections(newSelections);
+    setView('builder');
     setLoading(false);
   }
 
@@ -117,27 +96,14 @@ export default function App() {
     }
   }
 
-  async function applyPendingWithYear(useYear) {
+  function applyPendingWithYear(useYear) {
     const pending = pendingLoad;
     setPendingLoad(null);
-    let resolvedSelections = pending.selections;
     if (useYear !== year) {
-      setLoading(true);
-      const { exists, centeroo, outeroo, lastModified: lm } = await fetchSchedule(useYear);
-      const newSchedule = {
-        Centeroo: exists ? centeroo : null,
-        Outeroo: exists ? outeroo : null
-      };
-      setInitialSchedule(newSchedule);
-      setLastModified(exists ? (lm || null) : null);
-      setYear(useYear);
-      setLoading(false);
-      if (pending.shareParam) {
-        const reDecoded = decodeSelections(pending.shareParam, newSchedule);
-        if (reDecoded) resolvedSelections = reDecoded.selections;
-      }
+      handleYearChange(useYear, pending.selections);
+      return;
     }
-    setSelections(resolvedSelections);
+    setSelections(pending.selections);
     setView('builder');
   }
 
@@ -165,7 +131,7 @@ export default function App() {
         <h1>
           Bonnaroo <span>{year || ''}</span> Planner
         </h1>
-        {year && <p>Build your perfect festival schedule</p>}
+        {festival?.hasSchedule && <p>Build your perfect festival schedule</p>}
       </header>
 
       <main>
@@ -173,15 +139,12 @@ export default function App() {
           <div className="loading-status">Loading schedule...</div>
         )}
 
-        {!loading && view === 'builder' && year !== null && (
+        {!loading && view === 'builder' && festival && (
           <PlannerBuilder
-            year={year}
+            festival={festival}
             setYear={handleYearChange}
             onBuild={handleBuild}
-            initialSchedule={initialSchedule}
             initialSelections={selections}
-            lastModified={lastModified}
-            onSave={handleSavePlan}
             onLoad={triggerLoadPlan}
           />
         )}
@@ -224,13 +187,15 @@ export default function App() {
               >
                 Switch to {pendingLoad.year}
               </button>
-              <button
-                type="button"
-                className="btn btn-save"
-                onClick={() => applyPendingWithYear(year)}
-              >
-                Load with current year ({year})
-              </button>
+              {festival?.hasSchedule && (
+                <button
+                  type="button"
+                  className="btn btn-save"
+                  onClick={() => applyPendingWithYear(year)}
+                >
+                  Load with current year ({year})
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-back"

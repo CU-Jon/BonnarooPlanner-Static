@@ -46,9 +46,10 @@ export const jsonBase = '/assets/data/schedules';
 
 // -------------------------------------------------
 // Years available in the year selector.
-// The app defaults to the latest year that has schedule files available.
+// The app defaults to the newest configured year.
 // -------------------------------------------------
-export const availableYears = [2025, 2026]; // Add more years as needed
+export const availableYears = [2025, 2026, 2027];
+export const newestConfiguredYear = availableYears.length ? Math.max(...availableYears) : null;
 
 // --- Date & time -------------------------------------
 
@@ -81,8 +82,6 @@ export const lateNightCutoffs = {
 // The app calculates the Monday before the third Sunday in June for all other years.
 // -------------------------------------------------
 export const bonnarooMondayOverrides = {
-  // Example:
-  // 2027: '2027-06-07'
   2026: '2026-06-08'
 };
 

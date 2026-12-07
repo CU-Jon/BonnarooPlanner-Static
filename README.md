@@ -34,7 +34,8 @@ A modern, mobile-friendly suite of tools for Bonnaroo — browse the lineup, bui
 
 - Automatic festival-week calculation based on the Father's Day weekend rule — no manual date updates needed from year to year
 - Per-year Monday overrides for years where Bonnaroo falls off the standard schedule
-- Schedules are fetched on demand; the app defaults to the latest year with data
+- Schedules are fetched on demand; the planner defaults to the newest configured year
+- Optional Markdown notices can announce a year off, preview an upcoming edition, or accompany a published schedule
 - Date/time spoofing via `?now=YYYY-MM-DDTHH:mm:ss` for testing status states
 - Obfuscated footer email link to deter bot scraping
 
@@ -141,8 +142,8 @@ All app-wide settings and filename templates live in `src/config.js`.
 
 | Setting | Description |
 |---|---|
-| `availableYears` | Years shown in the year selector. Add new years here. |
-| `jsonBase` | Base path for schedule JSON files. |
+| `availableYears` | Years shown in the year selector. The newest configured year opens by default. |
+| `jsonBase` | Base path for schedule files and optional `YYYY.json` notices. |
 | `dayOffsets` | Maps day names to their offset from the festival's opening Monday. |
 | `lateNightCutoffs` | Per-year minutes past midnight at which a set still counts as the prior day. Example: `{ 2025: 420, 2026: 405 }`. |
 | `bonnarooMondayOverrides` | Per-year override of the opening Monday for years that fall outside the Father's Day rule. |
@@ -165,18 +166,33 @@ All app-wide settings and filename templates live in `src/config.js`.
 
 ### Adding a new year
 
-1. Add schedule JSON files to `public/assets/data/schedules/`:
-   - `centeroo_XXXX.json`
-   - `outeroo_XXXX.json`
-2. Add the year to `availableYears` in `src/config.js`.
+1. Add the year to `availableYears` in `src/config.js`. The planner shows its existing schedule availability message while you wait for the first schedule.
+2. When each schedule is ready, add `centeroo_YYYY.json` or `outeroo_YYYY.json` to `public/assets/data/schedules/`.
 
 The app calculates festival dates automatically. If Bonnaroo falls on a non-standard week for that year, add a `bonnarooMondayOverrides` entry:
 
 ```js
 export const bonnarooMondayOverrides = {
-  2027: '2027-06-07'
+  2026: '2026-06-08'
 };
 ```
+
+#### Optional year notices
+
+Add `YYYY.json` beside the schedule files to publish a custom message. The planner shows the notice for the selected year, and the homepage uses the newest configured year.
+
+```json
+{
+  "message": {
+    "title": "Back on The Farm?",
+    "markdown": "**Check back soon.** We’ll share more when we can. 💛\n\nAdd another paragraph, a list, or a Markdown link here."
+  }
+}
+```
+
+- A notice normally gives way to the schedule as soon as either schedule file is available. Set `message.showWhen` to `"always"` to display it above the schedule too.
+- For a year off, set `"status": "year-off"` alongside `message`. The planner shows the notice and links to the most recent earlier year with a schedule, when one exists.
+- A year without `YYYY.json` uses the standard schedule display or availability message.
 
 ### Late-night cutoff
 

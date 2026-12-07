@@ -1,5 +1,6 @@
 // src/components/PlannerBuilder.js
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import FestivalYearNotice from './FestivalYearNotice';
 import YearSelector from './YearSelector';
 import TabContainer from './TabContainer';
 import SelectionGrid from './SelectionGrid';
@@ -16,14 +17,13 @@ function getStatusClass(roostatus) {
 }
 
 export default function PlannerBuilder({
-  year,
+  festival,
   setYear,
   onBuild,
-  initialSchedule,
   initialSelections,
-  lastModified,
   onLoad
 }) {
+  const { year, schedule: initialSchedule, lastModified, notice } = festival;
   const [scheduleData, setScheduleData] = useState(() => initialSchedule || { Centeroo: null, Outeroo: null });
   const [activeTab, setActiveTab] = useState(() => {
     const data = initialSchedule || { Centeroo: null, Outeroo: null };
@@ -120,26 +120,36 @@ export default function PlannerBuilder({
       alert('Please pick at least one event!');
       return;
     }
-    onBuild(currentSelections, year);
-  }
-
-  if (!initialSchedule) {
-    return null;
+    onBuild(currentSelections);
   }
 
   const bothMissing = !centerooAvailable && !outerooAvailable;
+  const yearNotice = notice && <FestivalYearNotice festival={festival} />;
+  const toolbar = (
+    <div className="builder-toolbar">
+      <div className="builder-toolbar-left">
+        <YearSelector onYearChange={setYear} defaultYear={year} />
+        {!bothMissing && lastModified && (
+          <span className="last-updated">Updated: {lastModified}</span>
+        )}
+      </div>
+      <div className="builder-toolbar-right">
+        <button type="button" className="btn btn-load" onClick={onLoad}>
+          Load Plan
+        </button>
+      </div>
+    </div>
+  );
 
   if (bothMissing) {
     return (
       <>
-        <div className="builder-toolbar">
-          <div className="builder-toolbar-left">
-            <YearSelector onYearChange={setYear} defaultYear={year} />
-          </div>
-        </div>
-        <p className="bonnaroo-status bonnaroo-status--not-available">
-          {SCHEDULE_NOT_AVAILABLE_TEMPLATE.replace('{year}', year)}
-        </p>
+        {toolbar}
+        {yearNotice || (
+          <p className="bonnaroo-status bonnaroo-status--not-available">
+            {SCHEDULE_NOT_AVAILABLE_TEMPLATE.replace('{year}', year)}
+          </p>
+        )}
       </>
     );
   }
@@ -153,19 +163,8 @@ export default function PlannerBuilder({
 
   return (
     <>
-      <div className="builder-toolbar">
-        <div className="builder-toolbar-left">
-          <YearSelector onYearChange={setYear} defaultYear={year} />
-          {lastModified && (
-            <span className="last-updated">Updated: {lastModified}</span>
-          )}
-        </div>
-        <div className="builder-toolbar-right">
-          <button type="button" className="btn btn-load" onClick={onLoad}>
-            Load Plan
-          </button>
-        </div>
-      </div>
+      {toolbar}
+      {yearNotice}
 
       {roostatus && (
         <div className={statusClass}>{roostatus}</div>
